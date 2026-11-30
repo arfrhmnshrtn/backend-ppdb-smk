@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { PasswordResetService } from './password-reset.service';
 import { OtpRateLimitGuard } from './guards/otp-rate-limit.guard';
 
 describe('AuthController', () => {
@@ -15,6 +16,13 @@ describe('AuthController', () => {
     loginAdmin: jest.fn(),
   };
 
+  const mockPasswordResetService = {
+    requestForgotPassword: jest.fn(),
+    resendForgotPasswordOtp: jest.fn(),
+    verifyForgotPasswordOtp: jest.fn(),
+    resetPassword: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AuthController],
@@ -22,6 +30,10 @@ describe('AuthController', () => {
         {
           provide: AuthService,
           useValue: mockAuthService,
+        },
+        {
+          provide: PasswordResetService,
+          useValue: mockPasswordResetService,
         },
         OtpRateLimitGuard,
       ],

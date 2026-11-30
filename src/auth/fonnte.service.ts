@@ -129,4 +129,27 @@ export class FonnteService {
 
     await this.sendWhatsAppMessage(phoneNumber, message);
   }
+
+  async sendPasswordResetOtpMessage(
+    phoneNumber: string,
+    otp: string,
+  ): Promise<void> {
+    const message = [
+      'PPDB SMKN 1 SIMPANG PEMATANG',
+      '',
+      'Kode OTP untuk mengatur ulang password akun kamu:',
+      '',
+      otp,
+      '',
+      'Kode OTP berlaku selama 5 menit.',
+      '',
+      'JANGAN BERIKAN kode ini kepada siapa pun,',
+      'termasuk pihak yang mengaku sebagai admin sekolah.',
+      '',
+      'Jika kamu tidak merasa melakukan permintaan ini,',
+      'abaikan pesan ini.',
+    ].join('\n');
+
+    await this.sendWhatsAppMessage(phoneNumber, message);
+  }
 }
