@@ -64,6 +64,21 @@ model user {
   role           user_role         @default(USER)
   students       students?
   passwordResets password_resets[]
+  phoneChangeOtp phone_change_otps?
+}
+
+model phone_change_otps {
+  id                  String    @id @default(cuid())
+  id_user             Int       @unique(map: "PhoneChangeOtp_id_user_key")
+  new_phone           String
+  otp_hash            String
+  expires_at          DateTime
+  attempts            Int       @default(0)
+  resend_available_at DateTime
+  verified_at         DateTime?
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
+  user                user      @relation(fields: [id_user], references: [id], onDelete: Cascade)
 }
 
 model password_resets {
