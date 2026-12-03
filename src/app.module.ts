@@ -12,6 +12,7 @@ import { NilaiScoresModule } from './nilai-scores/nilai-scores.module';
 import { RankingsModule } from './rankings/rankings.module.js';
 import { AnnouncementsModule } from './announcements/announcements.module';
 import { AiChatModule } from './ai-chat/ai-chat.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { AiChatModule } from './ai-chat/ai-chat.module';
     RankingsModule,
     AnnouncementsModule,
     AiChatModule,
+    DashboardModule,
   ],
   controllers: [AppController],
   providers: [AppService],
