@@ -278,3 +278,10 @@ model major_quotas {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 }
+
+model announcement_schedules {
+  id           Int       @id @default(1)
+  published_at DateTime?
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
+}

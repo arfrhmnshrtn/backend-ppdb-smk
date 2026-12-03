@@ -95,6 +95,9 @@ describe('RankingsService – Seleksi Dua Pilihan Jurusan (2 Tahap)', () => {
         },
       ),
     },
+    announcement_schedules: {
+      findUnique: jest.fn().mockResolvedValue(null),
+    },
     $transaction: jest.fn(
       async <T>(
         callback: (tx: unknown) => Promise<T>,

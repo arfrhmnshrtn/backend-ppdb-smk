@@ -133,16 +133,20 @@ export class AnnouncementsService {
   async generateAnnouncements() {
     try {
       // 1. Fetch all student rankings (already computed via 2-stage selection)
-      const [rankings, quotasMap] = await Promise.all([
+      const [rankings, quotasMap, scheduleSetting] = await Promise.all([
         this.prisma.student_ranking.findMany(),
         this.getEffectiveQuotasMap(),
+        this.prisma.announcement_schedules.findUnique({ where: { id: 1 } }),
       ]);
+
+      const scheduledPublishAt = scheduleSetting?.published_at ?? null;
 
       const newAnnouncements: Array<{
         id_student: number;
         status: StudentAnnouncementStatus;
         jurusan_diterima: Jurusan | null;
         jalur_penerimaan: JalurPenerimaan | null;
+        published_at: Date | null;
         is_published: boolean;
       }> = [];
 
@@ -168,8 +172,15 @@ export class AnnouncementsService {
         newAnnouncements.push({
           id_student: rank.id_student,
           status,
-          jurusan_diterima: status === StudentAnnouncementStatus.PASSED ? jurusanDiterima : null,
-          jalur_penerimaan: status === StudentAnnouncementStatus.PASSED ? jalurPenerimaan : null,
+          jurusan_diterima:
+            status === StudentAnnouncementStatus.PASSED
+              ? jurusanDiterima
+              : null,
+          jalur_penerimaan:
+            status === StudentAnnouncementStatus.PASSED
+              ? jalurPenerimaan
+              : null,
+          published_at: scheduledPublishAt,
           is_published: false,
         });
       }
@@ -203,11 +214,18 @@ export class AnnouncementsService {
     try {
       const publishDate = new Date(dto.published_at);
 
-      const updateResult = await this.prisma.student_announcements.updateMany({
-        data: {
-          published_at: publishDate,
-        },
-      });
+      const [, updateResult] = await this.prisma.$transaction([
+        this.prisma.announcement_schedules.upsert({
+          where: { id: 1 },
+          create: { id: 1, published_at: publishDate },
+          update: { published_at: publishDate },
+        }),
+        this.prisma.student_announcements.updateMany({
+          data: {
+            published_at: publishDate,
+          },
+        }),
+      ]);
 
       return {
         success: true,
@@ -225,19 +243,25 @@ export class AnnouncementsService {
 
   async getSchedulePublish() {
     try {
-      const announcement = await this.prisma.student_announcements.findFirst({
-        select: {
-          published_at: true,
-        },
-        where: {
-          published_at: {
-            not: null,
+      const [scheduleSetting, announcement] = await Promise.all([
+        this.prisma.announcement_schedules.findUnique({ where: { id: 1 } }),
+        this.prisma.student_announcements.findFirst({
+          select: {
+            published_at: true,
           },
-        },
-      });
+          where: {
+            published_at: {
+              not: null,
+            },
+          },
+        }),
+      ]);
 
-      const publishedAt = announcement?.published_at
-        ? announcement.published_at.toLocaleString('id-ID', {
+      const rawDate =
+        scheduleSetting?.published_at ?? announcement?.published_at ?? null;
+
+      const publishedAt = rawDate
+        ? rawDate.toLocaleString('id-ID', {
             timeZone: 'Asia/Jakarta',
             dateStyle: 'full',
             timeStyle: 'short',
@@ -256,6 +280,35 @@ export class AnnouncementsService {
 
       throw new InternalServerErrorException(
         'Gagal mengambil jadwal pengumuman',
+      );
+    }
+  }
+
+  async deleteSchedulePublish() {
+    try {
+      const [, updateResult] = await this.prisma.$transaction([
+        this.prisma.announcement_schedules.deleteMany({
+          where: { id: 1 },
+        }),
+        this.prisma.student_announcements.updateMany({
+          data: {
+            published_at: null,
+          },
+        }),
+      ]);
+
+      return {
+        success: true,
+        message: 'Berhasil menghapus jadwal pengumuman',
+        data: {
+          total_updated: updateResult.count,
+          published_at: null,
+        },
+      };
+    } catch (error) {
+      console.error('Error deleteSchedulePublish:', error);
+      throw new InternalServerErrorException(
+        'Gagal menghapus jadwal pengumuman',
       );
     }
   }

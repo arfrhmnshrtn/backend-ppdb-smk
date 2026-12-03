@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Patch,
+  Delete,
   Get,
   Body,
   UseGuards,
@@ -62,6 +63,13 @@ export class AnnouncementsController {
   @Roles(user_role.ADMIN)
   async getSchedulePublish() {
     return this.announcementsService.getSchedulePublish();
+  }
+
+  @Delete('schedule')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(user_role.ADMIN)
+  async deleteSchedulePublish() {
+    return this.announcementsService.deleteSchedulePublish();
   }
 
   @Get('me')

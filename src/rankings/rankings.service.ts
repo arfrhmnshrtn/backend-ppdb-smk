@@ -324,6 +324,12 @@ export class RankingsService {
       const allFinalResults = Array.from(finalResultsMap.values());
 
       // 3. Simpan seluruh hasil seleksi & sinkronkan status pengumuman dalam 1 Prisma Transaction
+      const scheduleSetting =
+        await this.prisma.announcement_schedules.findUnique({
+          where: { id: 1 },
+        });
+      const scheduledPublishAt = scheduleSetting?.published_at ?? null;
+
       await this.prisma.$transaction(async (tx) => {
         await tx.student_ranking.deleteMany({});
         await tx.student_announcements.deleteMany({});
@@ -342,6 +348,7 @@ export class RankingsService {
                   : StudentAnnouncementStatus.FAILED,
               jurusan_diterima: res.jurusan_diterima,
               jalur_penerimaan: res.jalur_penerimaan,
+              published_at: scheduledPublishAt,
               is_published: false,
             })),
           });
