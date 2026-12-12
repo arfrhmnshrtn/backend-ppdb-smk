@@ -5,6 +5,7 @@ import {
   Body,
   Patch,
   Param,
+  Query,
   BadRequestException,
   UseInterceptors,
   UploadedFiles,
@@ -189,9 +190,12 @@ export class UploadFileController {
   // lihat semua berkas
   @Get('/all-berkas')
   @UseGuards(AuthGuard)
-  findAllBerkas(@Req() req: any) {
-    const userId = req.user?.sub;
-    return this.uploadFileService.findAllBerkas(userId);
+  findAllBerkas(
+    @Req() req: { user?: { sub: number } },
+    @Query('jurusan') jurusan?: string,
+  ) {
+    const userId = req.user?.sub as number;
+    return this.uploadFileService.findAllBerkas(userId, jurusan);
   }
 
   // lihat berkas per id student

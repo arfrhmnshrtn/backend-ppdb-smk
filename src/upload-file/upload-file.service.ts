@@ -10,6 +10,7 @@ import { CreateUploadFileDto } from './dto/create-upload-file.dto';
 import { UpdateUploadFileDto } from './dto/update-upload-file.dto';
 import { PrismaService } from '../lib/prisma.service.js';
 import { ValidationsService } from '../validations/validations.service';
+import { Jurusan } from '../../generated/prisma/client';
 import * as fs from 'fs/promises';
 
 export type UploadFileFields = {
@@ -325,7 +326,7 @@ export class UploadFileService {
     }
   }
 
-  async findAllBerkas(userId: number) {
+  async findAllBerkas(userId: number, jurusan?: string) {
     try {
       const admin = await this.prisma.user.findFirst({
         where: { id: userId, role: 'ADMIN' },
@@ -337,7 +338,23 @@ export class UploadFileService {
         );
       }
 
+      const normalizedJurusan = jurusan?.trim().toUpperCase();
+      if (
+        normalizedJurusan &&
+        !Object.values(Jurusan).includes(normalizedJurusan as Jurusan)
+      ) {
+        throw new BadRequestException('Filter jurusan tidak valid');
+      }
+
       const studentsData = await this.prisma.students.findMany({
+        where: normalizedJurusan
+          ? {
+              OR: [
+                { jurusan: normalizedJurusan as Jurusan },
+                { jurusan_pilihan_1: normalizedJurusan as Jurusan },
+              ],
+            }
+          : undefined,
         include: {
           user: { select: { no_hp: true } },
           documents: {
@@ -409,7 +426,10 @@ export class UploadFileService {
         data: formattedData,
       };
     } catch (error) {
-      if (error instanceof ForbiddenException) {
+      if (
+        error instanceof ForbiddenException ||
+        error instanceof BadRequestException
+      ) {
         throw error;
       }
       if (error instanceof Error) {
