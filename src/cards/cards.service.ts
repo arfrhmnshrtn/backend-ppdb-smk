@@ -45,6 +45,7 @@ export class CardsService {
         where: { id_user: userId },
         select: {
           id: true,
+          academic_year_id: true,
           no_daftar: true,
           nama: true,
           jurusan: true,
@@ -77,8 +78,9 @@ export class CardsService {
         };
       }
 
-      // 3. Ambil jadwal test terbaru
+      // 3. Ambil jadwal test sesuai tahun ajaran siswa
       const schedule = await this.prisma.test_schedules.findFirst({
+        where: { academic_year_id: student.academic_year_id },
         orderBy: { created_at: 'desc' },
       });
 
@@ -129,6 +131,7 @@ export class CardsService {
       const student = await this.prisma.students.findUnique({
         where: { id_user: userId },
         select: {
+          academic_year_id: true,
           no_daftar: true,
           nama: true,
           jurusan: true,
@@ -160,8 +163,9 @@ export class CardsService {
         );
       }
 
-      // 3. Ambil jadwal test terbaru
+      // 3. Ambil jadwal test sesuai tahun ajaran siswa
       const schedule = await this.prisma.test_schedules.findFirst({
+        where: { academic_year_id: student.academic_year_id },
         orderBy: { created_at: 'desc' },
       });
 
@@ -211,17 +215,20 @@ export class CardsService {
    * Membuat jadwal test baru.
    * Jika jadwal sudah ada di database, tolak pembuatan jadwal baru.
    */
-  async createTestSchedule(dto: CreateTestScheduleDto) {
+  async createTestSchedule(dto: CreateTestScheduleDto, academicYearId: number) {
     try {
-      const existingSchedule = await this.prisma.test_schedules.findFirst();
+      const existingSchedule = await this.prisma.test_schedules.findFirst({
+        where: { academic_year_id: academicYearId },
+      });
       if (existingSchedule) {
         throw new ConflictException(
-          'Jadwal test sudah tersedia. Silakan hapus jadwal yang ada terlebih dahulu jika ingin membuat jadwal baru.',
+          'Jadwal test sudah tersedia untuk tahun ajaran ini. Silakan hapus jadwal yang ada terlebih dahulu jika ingin membuat jadwal baru.',
         );
       }
 
       const schedule = await this.prisma.test_schedules.create({
         data: {
+          academic_year_id: academicYearId,
           tanggal_test: new Date(dto.tanggal_test),
           jam_test: dto.jam_test,
           lokasi_test: dto.lokasi_test,
@@ -244,9 +251,10 @@ export class CardsService {
   /**
    * Mengambil seluruh jadwal test.
    */
-  async findAllTestSchedules() {
+  async findAllTestSchedules(academicYearId: number) {
     try {
       const schedules = await this.prisma.test_schedules.findMany({
+        where: { academic_year_id: academicYearId },
         orderBy: { tanggal_test: 'asc' },
       });
 
@@ -267,7 +275,11 @@ export class CardsService {
   /**
    * Memperbarui jadwal test berdasarkan ID.
    */
-  async updateTestSchedule(id: number, dto: CreateTestScheduleDto) {
+  async updateTestSchedule(
+    id: number,
+    dto: CreateTestScheduleDto,
+    academicYearId: number,
+  ) {
     try {
       const existing = await this.prisma.test_schedules.findUnique({
         where: { id },
@@ -276,6 +288,12 @@ export class CardsService {
       if (!existing) {
         throw new NotFoundException(
           `Jadwal test dengan ID ${id} tidak ditemukan`,
+        );
+      }
+
+      if (existing.academic_year_id !== academicYearId) {
+        throw new ForbiddenException(
+          'Jadwal test tidak termasuk dalam tahun ajaran yang dipilih',
         );
       }
 
@@ -304,7 +322,7 @@ export class CardsService {
   /**
    * Menghapus jadwal test berdasarkan ID.
    */
-  async removeTestSchedule(id: number) {
+  async removeTestSchedule(id: number, academicYearId: number) {
     try {
       const existing = await this.prisma.test_schedules.findUnique({
         where: { id },
@@ -313,6 +331,12 @@ export class CardsService {
       if (!existing) {
         throw new NotFoundException(
           `Jadwal test dengan ID ${id} tidak ditemukan`,
+        );
+      }
+
+      if (existing.academic_year_id !== academicYearId) {
+        throw new ForbiddenException(
+          'Jadwal test tidak termasuk dalam tahun ajaran yang dipilih',
         );
       }
 
@@ -328,16 +352,20 @@ export class CardsService {
   }
 
   /**
-   * Menghapus seluruh jadwal test yang aktif.
+   * Menghapus seluruh jadwal test pada tahun ajaran yang dipilih.
    */
-  async removeAllTestSchedules() {
+  async removeAllTestSchedules(academicYearId: number) {
     try {
-      const count = await this.prisma.test_schedules.count();
+      const count = await this.prisma.test_schedules.count({
+        where: { academic_year_id: academicYearId },
+      });
       if (count === 0) {
         throw new NotFoundException('Tidak ada jadwal test untuk dihapus');
       }
 
-      await this.prisma.test_schedules.deleteMany({});
+      await this.prisma.test_schedules.deleteMany({
+        where: { academic_year_id: academicYearId },
+      });
 
       return {
         success: true,

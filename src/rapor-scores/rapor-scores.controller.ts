@@ -18,13 +18,19 @@ import { AuthGuard } from '../auth/auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { user_role } from '../../generated/prisma/client';
+import { AcademicYearGuard } from '../academic-years/guards/academic-year.guard';
+import {
+  AcademicYearAccess,
+  AcademicYearContext,
+  CurrentAcademicYear,
+} from '../academic-years/decorators/academic-year-access.decorator';
 
 /**
  * Controller CRUD untuk RaporScore.
  * Seluruh endpoint hanya dapat diakses oleh ADMIN.
  */
 @Controller('rapor-scores')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, RolesGuard, AcademicYearGuard)
 @Roles(user_role.ADMIN)
 export class RaporScoresController {
   constructor(private readonly raporScoresService: RaporScoresService) {}
@@ -34,8 +40,12 @@ export class RaporScoresController {
    * Membuat data rapor baru untuk seorang siswa.
    */
   @Post()
-  create(@Body() createDto: CreateRaporScoreDto) {
-    return this.raporScoresService.create(createDto);
+  @AcademicYearAccess('WRITE')
+  create(
+    @Body() createDto: CreateRaporScoreDto,
+    @CurrentAcademicYear() academicYear: AcademicYearContext,
+  ) {
+    return this.raporScoresService.create(createDto, academicYear.id);
   }
 
   /**
@@ -43,8 +53,9 @@ export class RaporScoresController {
    * Mengambil seluruh data rapor, di-sort berdasarkan nilai_akhir tertinggi.
    */
   @Get()
-  findAll() {
-    return this.raporScoresService.findAll();
+  @AcademicYearAccess('READ')
+  findAll(@CurrentAcademicYear() academicYear: AcademicYearContext) {
+    return this.raporScoresService.findAll(academicYear.id);
   }
 
   /**
@@ -52,8 +63,12 @@ export class RaporScoresController {
    * Mengambil data siswa berdasarkan status input nilai rapor.
    */
   @Get('students-status')
-  findStudentsByStatus(@Query() query: QueryRaporStatusDto) {
-    return this.raporScoresService.findStudentsByStatus(query);
+  @AcademicYearAccess('READ')
+  findStudentsByStatus(
+    @Query() query: QueryRaporStatusDto,
+    @CurrentAcademicYear() academicYear: AcademicYearContext,
+  ) {
+    return this.raporScoresService.findStudentsByStatus(query, academicYear.id);
   }
 
   /**
@@ -61,8 +76,12 @@ export class RaporScoresController {
    * Mengambil satu data rapor berdasarkan ID.
    */
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.raporScoresService.findOne(id);
+  @AcademicYearAccess('READ')
+  findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentAcademicYear() academicYear: AcademicYearContext,
+  ) {
+    return this.raporScoresService.findOne(id, academicYear.id);
   }
 
   /**
@@ -71,11 +90,13 @@ export class RaporScoresController {
    * Secara otomatis menghitung ulang rata_rata dan nilai_akhir.
    */
   @Patch(':id')
+  @AcademicYearAccess('WRITE')
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateDto: UpdateRaporScoreDto,
+    @CurrentAcademicYear() academicYear: AcademicYearContext,
   ) {
-    return this.raporScoresService.update(id, updateDto);
+    return this.raporScoresService.update(id, updateDto, academicYear.id);
   }
 
   /**
@@ -83,7 +104,11 @@ export class RaporScoresController {
    * Menghapus data rapor berdasarkan ID.
    */
   @Delete(':id')
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.raporScoresService.remove(id);
+  @AcademicYearAccess('WRITE')
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentAcademicYear() academicYear: AcademicYearContext,
+  ) {
+    return this.raporScoresService.remove(id, academicYear.id);
   }
 }

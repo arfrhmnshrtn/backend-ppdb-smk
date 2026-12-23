@@ -48,15 +48,25 @@ export class PpdbContextService {
    * DILARANG keras mengambil data pribadi atau individual siswa.
    */
   async buildSafeContextPrompt(): Promise<string> {
+    const activeYear = await this.prisma.academicYear.findFirst({
+      where: { is_active: true },
+    });
+
+    const academicYearFilter = activeYear
+      ? { academic_year_id: activeYear.id }
+      : {};
+
     const [totalPendaftar, groupByJurusan, dbQuotas, testSchedule, announcement] =
       await Promise.all([
-        this.prisma.students.count(),
+        this.prisma.students.count({ where: academicYearFilter }),
         this.prisma.students.groupBy({
           by: ['jurusan'],
+          where: academicYearFilter,
           _count: { id: true },
         }),
-        this.prisma.major_quotas.findMany(),
+        this.prisma.major_quotas.findMany({ where: academicYearFilter }),
         this.prisma.test_schedules.findFirst({
+          where: academicYearFilter,
           orderBy: { created_at: 'desc' },
           select: {
             tanggal_test: true,
@@ -64,10 +74,12 @@ export class PpdbContextService {
             lokasi_test: true,
           },
         }),
-        this.prisma.student_announcements.findFirst({
-          where: { published_at: { not: null } },
-          select: { published_at: true, is_published: true },
-        }),
+        activeYear
+          ? this.prisma.announcement_schedules.findUnique({
+              where: { academic_year_id: activeYear.id },
+              select: { published_at: true },
+            })
+          : Promise.resolve(null),
       ]);
 
     const quotaMap = new Map<Jurusan, number>();

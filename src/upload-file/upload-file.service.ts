@@ -140,14 +140,48 @@ export class UploadFileService {
         );
       }
 
+      const activeYear = await this.prisma.academicYear.findFirst({
+        where: { is_active: true },
+      });
+
+      if (!activeYear) {
+        throw new BadRequestException(
+          'Pendaftaran PPDB belum dibuka (belum ada tahun ajaran aktif)',
+        );
+      }
+
+      if (activeYear.is_locked) {
+        throw new ForbiddenException(
+          `Pendaftaran untuk tahun ajaran ${activeYear.name} sedang dikunci`,
+        );
+      }
+
       const crypto = require('crypto');
-      const randomNum = crypto.randomInt(100000, 999999);
-      const no_daftar = `SPMB-${randomNum}`;
+      let no_daftar = '';
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const randomNum = crypto.randomInt(100000, 999999);
+        const candidate = `SPMB-${randomNum}`;
+        const exists = await this.prisma.students.findFirst({
+          where: {
+            academic_year_id: activeYear.id,
+            no_daftar: candidate,
+          },
+          select: { id: true },
+        });
+        if (!exists) {
+          no_daftar = candidate;
+          break;
+        }
+      }
+      if (!no_daftar) {
+        no_daftar = `SPMB-${Date.now().toString().slice(-6)}`;
+      }
 
       // 1. Simpan data student
       const student = await this.prisma.students.create({
         data: {
           id_user: userId,
+          academic_year_id: activeYear.id,
           no_daftar: no_daftar,
           nama: dto.nama,
           no_hp: dto.no_hp,
@@ -199,7 +233,10 @@ export class UploadFileService {
         },
       };
     } catch (error) {
-      if (error instanceof BadRequestException) {
+      if (
+        error instanceof BadRequestException ||
+        error instanceof ForbiddenException
+      ) {
         throw error;
       }
       if (error instanceof Error) {
@@ -222,6 +259,7 @@ export class UploadFileService {
       const student = await this.prisma.students.findFirst({
         where: { id_user: userId },
         include: {
+          academicYear: true,
           documents: {
             include: { document_type: true },
           },
@@ -230,6 +268,12 @@ export class UploadFileService {
 
       if (!student) {
         throw new NotFoundException('Data siswa tidak ditemukan');
+      }
+
+      if (!student.academicYear.is_active || student.academicYear.is_locked) {
+        throw new ForbiddenException(
+          'Periode pendaftaran sudah berakhir atau dikunci. Berkas tidak dapat diubah.',
+        );
       }
 
       // Validasi: Cek apakah ada dokumen yang berstatus REVISI
@@ -326,7 +370,11 @@ export class UploadFileService {
     }
   }
 
-  async findAllBerkas(userId: number, jurusan?: string) {
+  async findAllBerkas(
+    userId: number,
+    jurusan?: string,
+    academicYearId?: number,
+  ) {
     try {
       const admin = await this.prisma.user.findFirst({
         where: { id: userId, role: 'ADMIN' },
@@ -347,14 +395,17 @@ export class UploadFileService {
       }
 
       const studentsData = await this.prisma.students.findMany({
-        where: normalizedJurusan
-          ? {
-              OR: [
-                { jurusan: normalizedJurusan as Jurusan },
-                { jurusan_pilihan_1: normalizedJurusan as Jurusan },
-              ],
-            }
-          : undefined,
+        where: {
+          ...(academicYearId ? { academic_year_id: academicYearId } : {}),
+          ...(normalizedJurusan
+            ? {
+                OR: [
+                  { jurusan: normalizedJurusan as Jurusan },
+                  { jurusan_pilihan_1: normalizedJurusan as Jurusan },
+                ],
+              }
+            : {}),
+        },
         include: {
           user: { select: { no_hp: true } },
           documents: {
@@ -441,7 +492,11 @@ export class UploadFileService {
     }
   }
 
-  async findBerkasByStudentId(userId: number, studentId: number) {
+  async findBerkasByStudentId(
+    userId: number,
+    studentId: number,
+    academicYearId?: number,
+  ) {
     try {
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
@@ -470,6 +525,16 @@ export class UploadFileService {
       if (user?.role !== 'ADMIN' && studentData.id_user !== userId) {
         throw new ForbiddenException(
           'Anda tidak memiliki akses untuk melihat berkas siswa ini.',
+        );
+      }
+
+      if (
+        user?.role === 'ADMIN' &&
+        academicYearId &&
+        studentData.academic_year_id !== academicYearId
+      ) {
+        throw new ForbiddenException(
+          'Siswa tidak termasuk dalam tahun ajaran yang dipilih',
         );
       }
 

@@ -29,6 +29,7 @@ export interface SelectionCandidate {
 
 export interface SelectionResultRow {
   id_student: number;
+  academic_year_id: number;
   final_score: number;
   nilai_rapor: number;
   nilai_rata_rata_rapor: number;
@@ -95,8 +96,15 @@ export class RankingsService {
     return a.id_student - b.id_student;
   }
 
-  private async getQuotasMap(): Promise<Record<Jurusan, number>> {
-    const dbQuotas = await this.prisma.major_quotas.findMany();
+  private async getQuotasMap(
+    academicYearId?: number,
+  ): Promise<Record<Jurusan, number>> {
+    const dbQuotas = await this.prisma.major_quotas.findMany({
+      where:
+        academicYearId !== undefined
+          ? { academic_year_id: academicYearId }
+          : undefined,
+    });
     const quotas: Record<Jurusan, number> = { ...DEFAULT_QUOTAS };
     for (const q of dbQuotas) {
       quotas[q.jurusan] = q.quota;
@@ -108,7 +116,7 @@ export class RankingsService {
    * Menjalankan proses seleksi dua tahap (Pilihan 1 -> Pilihan 2) secara manual oleh Admin.
    * Rumus nilai akhir dipertahankan: (raporAverage * 0.4) + (testAverage * 0.6).
    */
-  async runSelectionProcess() {
+  async runSelectionProcess(academicYearId = 1) {
     if (this.isSelectionRunning) {
       throw new ConflictException(
         'Proses seleksi sedang berlangsung. Mohon tunggu hingga selesai.',
@@ -117,10 +125,11 @@ export class RankingsService {
 
     this.isSelectionRunning = true;
     try {
-      // 1. Ambil seluruh siswa yang memenuhi syarat (memiliki nilai rapor & ujian lengkap, dan tidak DITOLAK)
+      // 1. Ambil seluruh siswa yang memenuhi syarat pada tahun ajaran terpilih
       const [students, quotasMap] = await Promise.all([
         this.prisma.students.findMany({
           where: {
+            academic_year_id: academicYearId,
             verification_status: { not: VerificationStatus.DITOLAK },
             raporScores: { some: {} },
             nilaiScore: { isNot: null },
@@ -130,7 +139,7 @@ export class RankingsService {
             nilaiScore: true,
           },
         }),
-        this.getQuotasMap(),
+        this.getQuotasMap(academicYearId),
       ]);
 
       const candidates: SelectionCandidate[] = [];
@@ -213,6 +222,7 @@ export class RankingsService {
 
             finalResultsMap.set(candidate.id_student, {
               id_student: candidate.id_student,
+              academic_year_id: academicYearId,
               final_score: candidate.final_score,
               nilai_rapor: candidate.nilai_rapor,
               nilai_rata_rata_rapor: candidate.nilai_rata_rata_rapor,
@@ -232,6 +242,7 @@ export class RankingsService {
             // Tidak lolos Pilihan 1 dan tidak mengisi Pilihan 2 -> TIDAK DITERIMA
             finalResultsMap.set(candidate.id_student, {
               id_student: candidate.id_student,
+              academic_year_id: academicYearId,
               final_score: candidate.final_score,
               nilai_rapor: candidate.nilai_rapor,
               nilai_rata_rata_rapor: candidate.nilai_rata_rata_rapor,
@@ -290,6 +301,7 @@ export class RankingsService {
 
             finalResultsMap.set(candidate.id_student, {
               id_student: candidate.id_student,
+              academic_year_id: academicYearId,
               final_score: candidate.final_score,
               nilai_rapor: candidate.nilai_rapor,
               nilai_rata_rata_rapor: candidate.nilai_rata_rata_rapor,
@@ -305,6 +317,7 @@ export class RankingsService {
           } else {
             finalResultsMap.set(candidate.id_student, {
               id_student: candidate.id_student,
+              academic_year_id: academicYearId,
               final_score: candidate.final_score,
               nilai_rapor: candidate.nilai_rapor,
               nilai_rata_rata_rapor: candidate.nilai_rata_rata_rapor,
@@ -326,13 +339,17 @@ export class RankingsService {
       // 3. Simpan seluruh hasil seleksi & sinkronkan status pengumuman dalam 1 Prisma Transaction
       const scheduleSetting =
         await this.prisma.announcement_schedules.findUnique({
-          where: { id: 1 },
+          where: { academic_year_id: academicYearId },
         });
       const scheduledPublishAt = scheduleSetting?.published_at ?? null;
 
       await this.prisma.$transaction(async (tx) => {
-        await tx.student_ranking.deleteMany({});
-        await tx.student_announcements.deleteMany({});
+        await tx.student_ranking.deleteMany({
+          where: { academic_year_id: academicYearId },
+        });
+        await tx.student_announcements.deleteMany({
+          where: { academic_year_id: academicYearId },
+        });
 
         if (allFinalResults.length > 0) {
           await tx.student_ranking.createMany({
@@ -342,6 +359,7 @@ export class RankingsService {
           await tx.student_announcements.createMany({
             data: allFinalResults.map((res) => ({
               id_student: res.id_student,
+              academic_year_id: academicYearId,
               status:
                 res.status_akhir === StatusAkhirSeleksi.DITERIMA
                   ? StudentAnnouncementStatus.PASSED
@@ -381,8 +399,8 @@ export class RankingsService {
   /**
    * Alias agar endpoint /rankings/generate tetap berjalan dan menggunakan mekanisme seleksi 2 tahap.
    */
-  async generateRanking() {
-    return this.runSelectionProcess();
+  async generateRanking(academicYearId = 1) {
+    return this.runSelectionProcess(academicYearId);
   }
 
   private async buildSelectionSummary(
@@ -470,7 +488,7 @@ export class RankingsService {
   /**
    * Mengambil hasil seleksi & ringkasan kuota dengan filter jurusan, jalur_penerimaan, dan status_akhir.
    */
-  async getSelectionResults(query: QueryRankingDto) {
+  async getSelectionResults(query: QueryRankingDto, academicYearId = 1) {
     try {
       const {
         page = 1,
@@ -481,7 +499,9 @@ export class RankingsService {
       } = query;
       const skip = (page - 1) * limit;
 
-      const where: Prisma.student_rankingWhereInput = {};
+      const where: Prisma.student_rankingWhereInput = {
+        academic_year_id: academicYearId,
+      };
 
       if (jurusan) {
         where.OR = [
@@ -527,13 +547,14 @@ export class RankingsService {
           },
         }),
         this.prisma.student_ranking.findMany({
+          where: { academic_year_id: academicYearId },
           select: {
             jurusan_diterima: true,
             jalur_penerimaan: true,
             status_akhir: true,
           },
         }),
-        this.getQuotasMap(),
+        this.getQuotasMap(academicYearId),
       ]);
 
       const summary = await this.buildSelectionSummary(quotasMap, allRows);
@@ -580,7 +601,7 @@ export class RankingsService {
     }
   }
 
-  async getRankings(query: QueryRankingDto) {
-    return this.getSelectionResults(query);
+  async getRankings(query: QueryRankingDto, academicYearId = 1) {
+    return this.getSelectionResults(query, academicYearId);
   }
 }

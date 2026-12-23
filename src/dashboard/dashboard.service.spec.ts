@@ -76,7 +76,7 @@ describe('DashboardService – Ringkasan Informasi PPDB', () => {
     service = module.get<DashboardService>(DashboardService);
     Object.defineProperty(service, 'prisma', { value: mockPrisma });
 
-    const res = await service.getSummary();
+    const res = await service.getSummary(1);
     expect(res.success).toBe(true);
 
     // 7 Kartu Statistik

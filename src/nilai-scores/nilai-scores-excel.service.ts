@@ -249,11 +249,17 @@ export class NilaiScoresExcelService {
    * Menghasilkan file Template Excel (.xlsx) berisi daftar siswa yang telah terverifikasi
    * (dapat difilter per jurusan) beserta worksheet Petunjuk Pengisian.
    */
-  async generateTemplateExcel(rawMajor?: string | Jurusan): Promise<Buffer> {
+  async generateTemplateExcel(
+    rawMajor?: string | Jurusan,
+    academicYearId?: number,
+  ): Promise<Buffer> {
     const major = this.normalizeJurusan(rawMajor);
 
     const students = await this.prisma.students.findMany({
       where: {
+        ...(academicYearId !== undefined
+          ? { academic_year_id: academicYearId }
+          : {}),
         ...(major ? { jurusan: major } : {}),
         verification_status: {
           not: VerificationStatus.DITOLAK,
@@ -450,6 +456,7 @@ export class NilaiScoresExcelService {
     fileBuffer: Buffer,
     originalFilename: string,
     rawMajor?: string | Jurusan,
+    academicYearId?: number,
   ): Promise<ImportNilaiPreviewResult> {
     const targetMajor = this.normalizeJurusan(rawMajor);
 
@@ -600,8 +607,12 @@ export class NilaiScoresExcelService {
       );
     }
 
-    // Ambil seluruh data siswa dari database untuk pencocokan
+    // Ambil seluruh data siswa pada tahun ajaran yang dipilih dari database untuk pencocokan
     const allStudents = await this.prisma.students.findMany({
+      where:
+        academicYearId !== undefined
+          ? { academic_year_id: academicYearId }
+          : undefined,
       include: {
         documents: {
           select: { status: true },
@@ -761,6 +772,7 @@ export class NilaiScoresExcelService {
   async confirmImportNilai(
     dto?: ConfirmImportNilaiDto | ConfirmImportNilaiItemDto[],
     rawMajor?: string | Jurusan,
+    academicYearId?: number,
   ): Promise<ConfirmImportNilaiResult> {
     const dtoMajor =
       !Array.isArray(dto) && dto ? (dto.major ?? dto.jurusan) : undefined;
@@ -796,9 +808,12 @@ export class NilaiScoresExcelService {
       seenCodes.add(code);
     }
 
-    // 2. Ambil seluruh siswa terkait berdasarkan Kode PPDB
+    // 2. Ambil seluruh siswa terkait berdasarkan Kode PPDB pada tahun ajaran terpilih
     const students = await this.prisma.students.findMany({
       where: {
+        ...(academicYearId !== undefined
+          ? { academic_year_id: academicYearId }
+          : {}),
         no_daftar: {
           in: items.map((i) => i.no_daftar.trim()),
         },

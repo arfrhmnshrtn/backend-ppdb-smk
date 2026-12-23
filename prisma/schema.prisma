@@ -7,29 +7,54 @@ datasource db {
   provider = "mysql"
 }
 
+model AcademicYear {
+  id                     Int                      @id @default(autoincrement())
+  name                   String                   @unique(map: "AcademicYear_name_key")
+  start_date             DateTime
+  end_date               DateTime
+  is_active              Boolean                  @default(false)
+  is_locked              Boolean                  @default(false)
+  created_at             DateTime                 @default(now())
+  updated_at             DateTime                 @updatedAt
+  students               students[]
+  majorQuotas            major_quotas[]
+  testSchedules          test_schedules[]
+  announcementSchedules  announcement_schedules[]
+  studentRankings        student_ranking[]
+  studentAnnouncements   student_announcements[]
+  selectedByUsers        user[]                   @relation("UserSelectedAcademicYear")
+
+  @@map("academic_years")
+}
+
 model students {
-  id                   Int                    @id @default(autoincrement())
-  id_user              Int                    @unique
-  no_daftar            String
-  nama                 String
-  no_hp                String
-  nisn                 String
-  asal_sekolah         String
-  akreditasi_sekolah   String
-  alamat               String
-  foto                 String?
-  jurusan              Jurusan
-  jurusan_pilihan_1    Jurusan?
-  jurusan_pilihan_2    Jurusan?
-  created_at           DateTime               @default(now())
-  verification_status  VerificationStatus     @default(BELUM_SUBMIT)
-  documents            documents[]
-  user                 user                   @relation(fields: [id_user], references: [id])
-  raporScores          RaporScore[]
-  nilaiScore           nilai_scores?
+  id                    Int                      @id @default(autoincrement())
+  id_user               Int                      @unique
+  academic_year_id      Int
+  no_daftar             String
+  nama                  String
+  no_hp                 String
+  nisn                  String
+  asal_sekolah          String
+  akreditasi_sekolah    String
+  alamat                String
+  foto                  String?
+  jurusan               Jurusan
+  jurusan_pilihan_1     Jurusan?
+  jurusan_pilihan_2     Jurusan?
+  created_at            DateTime                 @default(now())
+  verification_status   VerificationStatus       @default(BELUM_SUBMIT)
+  academicYear          AcademicYear             @relation(fields: [academic_year_id], references: [id], onDelete: Restrict)
+  documents             documents[]
+  user                  user                     @relation(fields: [id_user], references: [id])
+  raporScores           RaporScore[]
+  nilaiScore            nilai_scores?
   studentAnnouncements  student_announcements?
   studentRanking        student_ranking?
   whatsappNotifications whatsapp_notifications[]
+
+  @@unique([academic_year_id, no_daftar], map: "Students_academic_year_no_daftar_key")
+  @@index([academic_year_id], map: "students_academic_year_id_fkey")
 }
 
 model document_types {
@@ -55,16 +80,22 @@ model documents {
 }
 
 model user {
-  id        Int       @id @default(autoincrement())
-  no_hp     String    @unique(map: "User_no_hp_key")
-  username  String?   @unique(map: "User_username_key")
-  name      String?
-  password  String
-  createdAt DateTime  @default(now())
-  role           user_role         @default(USER)
-  students       students?
-  passwordResets password_resets[]
-  phoneChangeOtp phone_change_otps?
+  id                               Int                @id @default(autoincrement())
+  no_hp                            String             @unique(map: "User_no_hp_key")
+  username                         String?            @unique(map: "User_username_key")
+  name                             String?
+  password                         String
+  createdAt                        DateTime           @default(now())
+  role                             user_role          @default(USER)
+  selected_academic_year_id        Int?
+  login_session_id                 String?
+  academic_year_selected_session_id String?
+  selectedAcademicYear             AcademicYear?      @relation("UserSelectedAcademicYear", fields: [selected_academic_year_id], references: [id], onDelete: SetNull)
+  students                         students?
+  passwordResets                   password_resets[]
+  phoneChangeOtp                   phone_change_otps?
+
+  @@index([selected_academic_year_id], map: "user_selected_academic_year_id_fkey")
 }
 
 model phone_change_otps {
@@ -115,12 +146,16 @@ model registration_otps {
 }
 
 model test_schedules {
-  id           Int      @id @default(autoincrement())
-  tanggal_test DateTime
-  jam_test     String
-  lokasi_test  String
-  created_at   DateTime @default(now())
-  updated_at   DateTime @updatedAt
+  id               Int          @id @default(autoincrement())
+  academic_year_id Int
+  tanggal_test     DateTime
+  jam_test         String
+  lokasi_test      String
+  created_at       DateTime     @default(now())
+  updated_at       DateTime     @updatedAt
+  academicYear     AcademicYear @relation(fields: [academic_year_id], references: [id], onDelete: Restrict)
+
+  @@index([academic_year_id], map: "test_schedules_academic_year_id_fkey")
 }
 
 enum VerificationStatus {
@@ -205,6 +240,7 @@ enum StatusAkhirSeleksi {
 model student_ranking {
   id                    String              @id @default(cuid())
   id_student            Int                 @unique
+  academic_year_id      Int
   final_score           Float
   nilai_rapor           Float               @default(0)
   nilai_rata_rata_rapor Float               @default(0)
@@ -219,13 +255,16 @@ model student_ranking {
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @updatedAt
   student               students            @relation(fields: [id_student], references: [id], onDelete: Cascade)
+  academicYear          AcademicYear        @relation(fields: [academic_year_id], references: [id], onDelete: Restrict)
 
+  @@index([academic_year_id], map: "student_ranking_academic_year_id_fkey")
   @@map("student_ranking")
 }
 
 model student_announcements {
-  id         String @id @default(cuid())
-  id_student Int    @unique
+  id               String                    @id @default(cuid())
+  id_student       Int                       @unique
+  academic_year_id Int
 
   status           StudentAnnouncementStatus @default(PENDING)
   jurusan_diterima Jurusan?
@@ -237,7 +276,10 @@ model student_announcements {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  student students @relation(fields: [id_student], references: [id], onDelete: Cascade)
+  student      students     @relation(fields: [id_student], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academic_year_id], references: [id], onDelete: Restrict)
+
+  @@index([academic_year_id], map: "student_announcements_academic_year_id_fkey")
 }
 
 enum StudentAnnouncementStatus {
@@ -272,16 +314,23 @@ model whatsapp_notifications {
 }
 
 model major_quotas {
-  id         Int      @id @default(autoincrement())
-  jurusan    Jurusan  @unique(map: "MajorQuota_jurusan_key")
-  quota      Int
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  id               Int          @id @default(autoincrement())
+  academic_year_id Int
+  jurusan          Jurusan
+  quota            Int
+  created_at       DateTime     @default(now())
+  updated_at       DateTime     @updatedAt
+  academicYear     AcademicYear @relation(fields: [academic_year_id], references: [id], onDelete: Restrict)
+
+  @@unique([academic_year_id, jurusan], map: "MajorQuota_academic_year_jurusan_key")
+  @@index([academic_year_id], map: "major_quotas_academic_year_id_fkey")
 }
 
 model announcement_schedules {
-  id           Int       @id @default(1)
-  published_at DateTime?
-  created_at   DateTime  @default(now())
-  updated_at   DateTime  @updatedAt
+  id               Int          @id @default(autoincrement())
+  academic_year_id Int          @unique(map: "AnnouncementSchedule_academic_year_id_key")
+  published_at     DateTime?
+  created_at       DateTime     @default(now())
+  updated_at       DateTime     @updatedAt
+  academicYear     AcademicYear @relation(fields: [academic_year_id], references: [id], onDelete: Restrict)
 }

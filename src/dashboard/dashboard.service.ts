@@ -35,7 +35,7 @@ const DEFAULT_QUOTAS: Record<Jurusan, number> = {
 export class DashboardService {
   private readonly prisma = PrismaService;
 
-  async getSummary() {
+  async getSummary(academicYearId: number) {
     try {
       const [
         totalPendaftar,
@@ -52,17 +52,21 @@ export class DashboardService {
         latestStudents,
       ] = await Promise.all([
         // 1. Total seluruh siswa unik
-        this.prisma.students.count(),
+        this.prisma.students.count({
+          where: { academic_year_id: academicYearId },
+        }),
 
         // 2. Jumlah siswa berdasarkan verification_status
         this.prisma.students.groupBy({
           by: ['verification_status'],
+          where: { academic_year_id: academicYearId },
           _count: { id: true },
         }),
 
         // 3. Jumlah siswa unik yang memiliki minimal 1 dokumen berstatus REVISI
         this.prisma.students.count({
           where: {
+            academic_year_id: academicYearId,
             documents: {
               some: {
                 status: StatusDocument.REVISI,
@@ -74,40 +78,59 @@ export class DashboardService {
         // 4. Statistik dokumen berdasarkan status (jumlah dokumen, bukan jumlah siswa)
         this.prisma.documents.groupBy({
           by: ['status'],
+          where: {
+            student: {
+              academic_year_id: academicYearId,
+            },
+          },
           _count: { id: true },
         }),
 
         // 5a. Jumlah pendaftar berdasarkan jurusan_pilihan_1
         this.prisma.students.groupBy({
           by: ['jurusan_pilihan_1'],
-          where: { jurusan_pilihan_1: { not: null } },
+          where: {
+            academic_year_id: academicYearId,
+            jurusan_pilihan_1: { not: null },
+          },
           _count: { id: true },
         }),
 
         // 5b. Fallback untuk data lama yang jurusan_pilihan_1 masih null
         this.prisma.students.groupBy({
           by: ['jurusan'],
-          where: { jurusan_pilihan_1: null },
+          where: {
+            academic_year_id: academicYearId,
+            jurusan_pilihan_1: null,
+          },
           _count: { id: true },
         }),
 
         // 5c. Jumlah pendaftar berdasarkan jurusan_pilihan_2
         this.prisma.students.groupBy({
           by: ['jurusan_pilihan_2'],
-          where: { jurusan_pilihan_2: { not: null } },
+          where: {
+            academic_year_id: academicYearId,
+            jurusan_pilihan_2: { not: null },
+          },
           _count: { id: true },
         }),
 
         // 6. Kuota per jurusan dari DB
-        this.prisma.major_quotas.findMany(),
+        this.prisma.major_quotas.findMany({
+          where: { academic_year_id: academicYearId },
+        }),
 
         // 7a. Cek apakah seleksi sudah pernah dijalankan
-        this.prisma.student_ranking.count(),
+        this.prisma.student_ranking.count({
+          where: { academic_year_id: academicYearId },
+        }),
 
         // 7b. Jumlah siswa DITERIMA per jurusan_diterima
         this.prisma.student_ranking.groupBy({
           by: ['jurusan_diterima'],
           where: {
+            academic_year_id: academicYearId,
             status_akhir: StatusAkhirSeleksi.DITERIMA,
             jurusan_diterima: { not: null },
           },
@@ -118,6 +141,7 @@ export class DashboardService {
         this.prisma.student_ranking.groupBy({
           by: ['jurusan'],
           where: {
+            academic_year_id: academicYearId,
             status_akhir: StatusAkhirSeleksi.TIDAK_DITERIMA,
           },
           _count: { id: true },
@@ -125,6 +149,7 @@ export class DashboardService {
 
         // 8. 10 Pendaftar terbaru berdasarkan waktu pendaftaran
         this.prisma.students.findMany({
+          where: { academic_year_id: academicYearId },
           take: 10,
           orderBy: { created_at: 'desc' },
           select: {

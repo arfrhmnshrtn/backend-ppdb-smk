@@ -237,7 +237,11 @@ export class ValidationsService {
   /**
    * Method untuk admin memvalidasi satu dokumen
    */
-  async validateDocument(id: string, validateDocumentDto: ValidateDocumentDto) {
+  async validateDocument(
+    id: string,
+    validateDocumentDto: ValidateDocumentDto,
+    academicYearId?: number,
+  ) {
     try {
       const { status, keterangan } = validateDocumentDto;
 
@@ -248,6 +252,7 @@ export class ValidationsService {
           document_type: true,
           student: {
             select: {
+              academic_year_id: true,
               verification_status: true,
             },
           },
@@ -256,6 +261,15 @@ export class ValidationsService {
 
       if (!existingDocument) {
         throw new NotFoundException('Dokumen tidak ditemukan');
+      }
+
+      if (
+        academicYearId !== undefined &&
+        existingDocument.student?.academic_year_id !== academicYearId
+      ) {
+        throw new ForbiddenException(
+          'Dokumen siswa tidak termasuk dalam tahun ajaran yang dipilih',
+        );
       }
 
       const previousVerificationStatus =
@@ -394,14 +408,28 @@ export class ValidationsService {
   async bulkValidateDocuments(
     studentId: number,
     bulkValidateDto: BulkValidateDocumentsDto,
+    academicYearId?: number,
   ) {
     try {
       const { documents } = bulkValidateDto;
 
       const studentRecord = await this.prisma.students.findUnique({
         where: { id: studentId },
-        select: { id: true, verification_status: true },
+        select: { id: true, academic_year_id: true, verification_status: true },
       });
+
+      if (!studentRecord) {
+        throw new NotFoundException('Data siswa tidak ditemukan');
+      }
+
+      if (
+        academicYearId !== undefined &&
+        studentRecord.academic_year_id !== academicYearId
+      ) {
+        throw new ForbiddenException(
+          'Siswa tidak termasuk dalam tahun ajaran yang dipilih',
+        );
+      }
 
       const previousVerificationStatus = studentRecord?.verification_status;
 
@@ -566,16 +594,30 @@ export class ValidationsService {
    * Mengirim ulang notifikasi WhatsApp yang gagal (FAILED / PENDING)
    * tanpa mengubah status dokumen.
    */
-  async retryNotification(notificationId: string) {
+  async retryNotification(notificationId: string, academicYearId?: number) {
     try {
       const notification =
         await this.prisma.whatsapp_notifications.findUnique({
           where: { id: notificationId },
+          include: {
+            student: {
+              select: { academic_year_id: true },
+            },
+          },
         });
 
       if (!notification) {
         throw new NotFoundException(
           'Data notifikasi WhatsApp tidak ditemukan',
+        );
+      }
+
+      if (
+        academicYearId !== undefined &&
+        notification.student?.academic_year_id !== academicYearId
+      ) {
+        throw new ForbiddenException(
+          'Notifikasi siswa tidak termasuk dalam tahun ajaran yang dipilih',
         );
       }
 
@@ -695,13 +737,20 @@ export class ValidationsService {
   /**
    * Mengambil daftar riwayat notifikasi WhatsApp untuk Admin
    */
-  async getNotifications(query?: QueryNotificationsDto) {
+  async getNotifications(
+    query?: QueryNotificationsDto,
+    academicYearId?: number,
+  ) {
     try {
       const whereClause: {
         status?: NotificationStatus;
         id_student?: number;
+        student?: { academic_year_id: number };
       } = {};
 
+      if (academicYearId !== undefined) {
+        whereClause.student = { academic_year_id: academicYearId };
+      }
       if (query?.status) {
         whereClause.status = query.status;
       }
@@ -759,8 +808,22 @@ export class ValidationsService {
   /**
    * Mengambil riwayat notifikasi WhatsApp untuk satu siswa tertentu
    */
-  async getStudentNotifications(studentId: number) {
-    return this.getNotifications({ studentId });
+  async getStudentNotifications(studentId: number, academicYearId?: number) {
+    if (academicYearId !== undefined) {
+      const student = await this.prisma.students.findUnique({
+        where: { id: studentId },
+        select: { id: true, academic_year_id: true },
+      });
+      if (!student) {
+        throw new NotFoundException('Data siswa tidak ditemukan');
+      }
+      if (student.academic_year_id !== academicYearId) {
+        throw new ForbiddenException(
+          'Siswa tidak termasuk dalam tahun ajaran yang dipilih',
+        );
+      }
+    }
+    return this.getNotifications({ studentId }, academicYearId);
   }
 
   /**

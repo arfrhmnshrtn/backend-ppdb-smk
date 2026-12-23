@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { CreateNilaiScoreDto } from './dto/create-nilai-score.dto';
 import { UpdateNilaiScoreDto } from './dto/update-nilai-score.dto';
@@ -11,7 +12,10 @@ import { Jurusan, Prisma } from '../../generated/prisma/client';
 
 @Injectable()
 export class NilaiScoresService {
-  async create(createNilaiScoreDto: CreateNilaiScoreDto) {
+  async create(
+    createNilaiScoreDto: CreateNilaiScoreDto,
+    academicYearId: number,
+  ) {
     const {
       student_id,
       math_score,
@@ -28,6 +32,12 @@ export class NilaiScoresService {
     if (!student) {
       throw new NotFoundException(
         `Student dengan ID ${student_id} tidak ditemukan`,
+      );
+    }
+
+    if (student.academic_year_id !== academicYearId) {
+      throw new ForbiddenException(
+        'Siswa tidak termasuk dalam tahun ajaran yang dipilih',
       );
     }
 
@@ -61,23 +71,17 @@ export class NilaiScoresService {
     return newScore;
   }
 
-  async findAll(query: QueryNilaiScoreDto) {
+  async findAll(query: QueryNilaiScoreDto, academicYearId: number) {
     const { page = 1, limit = 10, search, major } = query;
     const skip = (page - 1) * limit;
 
-    const whereClause: Prisma.nilai_scoresWhereInput = {};
-
-    if (search || major) {
-      whereClause.student = {};
-      if (search) {
-        whereClause.student.nama = {
-          contains: search,
-        };
-      }
-      if (major) {
-        whereClause.student.jurusan = major;
-      }
-    }
+    const whereClause: Prisma.nilai_scoresWhereInput = {
+      student: {
+        academic_year_id: academicYearId,
+        ...(search ? { nama: { contains: search } } : {}),
+        ...(major ? { jurusan: major } : {}),
+      },
+    };
 
     const [total, data] = await Promise.all([
       PrismaService.nilai_scores.count({ where: whereClause }),
@@ -102,11 +106,13 @@ export class NilaiScoresService {
     };
   }
 
-  async findScoreStatus(query: QueryNilaiScoreDto) {
+  async findScoreStatus(query: QueryNilaiScoreDto, academicYearId: number) {
     const { page = 1, limit = 10, search, major, isScored } = query;
     const skip = (page - 1) * limit;
 
-    const whereClause: Prisma.studentsWhereInput = {};
+    const whereClause: Prisma.studentsWhereInput = {
+      academic_year_id: academicYearId,
+    };
 
     if (search) {
       whereClause.nama = {
@@ -154,7 +160,7 @@ export class NilaiScoresService {
     };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, academicYearId?: number) {
     const score = await PrismaService.nilai_scores.findUnique({
       where: { id },
       include: {
@@ -166,13 +172,27 @@ export class NilaiScoresService {
       throw new NotFoundException(`Data nilai dengan ID ${id} tidak ditemukan`);
     }
 
+    if (
+      academicYearId !== undefined &&
+      score.student.academic_year_id !== academicYearId
+    ) {
+      throw new ForbiddenException(
+        'Data nilai siswa tidak termasuk dalam tahun ajaran yang dipilih',
+      );
+    }
+
     return score;
   }
 
-  async findAllByJurusan(jurusan: string) {
+  async findAllByJurusan(jurusan: string, academicYearId: number) {
     const majorEnum = jurusan.toUpperCase() as Jurusan;
     const score = await PrismaService.nilai_scores.findMany({
-      where: { student: { jurusan: majorEnum } },
+      where: {
+        student: {
+          jurusan: majorEnum,
+          academic_year_id: academicYearId,
+        },
+      },
       include: {
         student: true,
       },
@@ -181,7 +201,7 @@ export class NilaiScoresService {
     return score;
   }
 
-  async findByStudentId(studentId: number) {
+  async findByStudentId(studentId: number, academicYearId: number) {
     const score = await PrismaService.nilai_scores.findUnique({
       where: { student_id: studentId },
       include: {
@@ -195,11 +215,21 @@ export class NilaiScoresService {
       );
     }
 
+    if (score.student.academic_year_id !== academicYearId) {
+      throw new ForbiddenException(
+        'Data nilai siswa tidak termasuk dalam tahun ajaran yang dipilih',
+      );
+    }
+
     return score;
   }
 
-  async update(id: string, updateNilaiScoreDto: UpdateNilaiScoreDto) {
-    const existingScore = await this.findOne(id);
+  async update(
+    id: string,
+    updateNilaiScoreDto: UpdateNilaiScoreDto,
+    academicYearId: number,
+  ) {
+    const existingScore = await this.findOne(id, academicYearId);
 
     const math = updateNilaiScoreDto.math_score ?? existingScore.math_score;
     const indonesia =
@@ -225,8 +255,8 @@ export class NilaiScoresService {
     return updatedScore;
   }
 
-  async remove(id: string) {
-    await this.findOne(id); // Ensure it exists
+  async remove(id: string, academicYearId: number) {
+    await this.findOne(id, academicYearId); // Ensure it exists and belongs to academic year
 
     await PrismaService.nilai_scores.delete({
       where: { id },

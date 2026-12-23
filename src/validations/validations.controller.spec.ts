@@ -3,6 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 import { ValidationsController } from './validations.controller';
 import { ValidationsService } from './validations.service';
+import { AcademicYearsService } from '../academic-years/academic-years.service';
 
 describe('ValidationsController', () => {
   let controller: ValidationsController;
@@ -26,6 +27,10 @@ describe('ValidationsController', () => {
         {
           provide: JwtService,
           useValue: { verifyAsync: jest.fn() },
+        },
+        {
+          provide: AcademicYearsService,
+          useValue: { buildAcademicYearContext: jest.fn() },
         },
         Reflector,
       ],

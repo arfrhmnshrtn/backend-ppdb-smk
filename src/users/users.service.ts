@@ -37,18 +37,20 @@ export class UsersService {
     return crypto.randomInt(0, 1000000).toString().padStart(6, '0');
   }
 
-  async findByJurusan(jurusan?: string) {
+  async findByJurusan(jurusan?: string, academicYearId?: number) {
     try {
-      const whereCondition = jurusan
-        ? {
-            students: {
-              jurusan: jurusan.toUpperCase() as never,
-            },
-          }
-        : {};
+      const studentFilter = {
+        ...(academicYearId ? { academic_year_id: academicYearId } : {}),
+        ...(jurusan ? { jurusan: jurusan.toUpperCase() as never } : {}),
+      };
 
       const users = await this.prisma.user.findMany({
-        where: whereCondition,
+        where: {
+          role: 'USER',
+          students: {
+            is: studentFilter,
+          },
+        },
         include: {
           students: true,
         },

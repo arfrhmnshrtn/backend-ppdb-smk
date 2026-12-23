@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  ForbiddenException,
   InternalServerErrorException,
 } from '@nestjs/common';
 import { PrismaService } from '../lib/prisma.service';
@@ -72,17 +73,23 @@ export class RaporScoresService {
    *  - Siswa harus terdaftar di database.
    *  - Siswa belum memiliki data rapor (unique constraint).
    */
-  async create(dto: CreateRaporScoreDto) {
+  async create(dto: CreateRaporScoreDto, academicYearId: number) {
     try {
       // 1. Pastikan siswa terdaftar & ambil akreditasi
       const student = await this.prisma.students.findUnique({
         where: { id: dto.id_student },
-        select: { id: true, akreditasi_sekolah: true },
+        select: { id: true, academic_year_id: true, akreditasi_sekolah: true },
       });
 
       if (!student) {
         throw new NotFoundException(
           `Siswa dengan ID ${dto.id_student} tidak ditemukan`,
+        );
+      }
+
+      if (student.academic_year_id !== academicYearId) {
+        throw new ForbiddenException(
+          'Siswa tidak termasuk dalam tahun ajaran yang dipilih',
         );
       }
 
@@ -141,9 +148,14 @@ export class RaporScoresService {
   /**
    * READ ALL – Mengambil seluruh data rapor dengan relasi student.
    */
-  async findAll() {
+  async findAll(academicYearId: number) {
     try {
       const raporScores = await this.prisma.raporScore.findMany({
+        where: {
+          student: {
+            academic_year_id: academicYearId,
+          },
+        },
         include: {
           student: {
             select: {
@@ -171,13 +183,14 @@ export class RaporScoresService {
   /**
    * READ ONE – Mengambil satu data rapor berdasarkan ID.
    */
-  async findOne(id: number) {
+  async findOne(id: number, academicYearId: number) {
     try {
       const raporScore = await this.prisma.raporScore.findUnique({
         where: { id },
         include: {
           student: {
             select: {
+              academic_year_id: true,
               nama: true,
               asal_sekolah: true,
               akreditasi_sekolah: true,
@@ -190,6 +203,12 @@ export class RaporScoresService {
       if (!raporScore) {
         throw new NotFoundException(
           `Data rapor dengan ID ${id} tidak ditemukan`,
+        );
+      }
+
+      if (raporScore.student.academic_year_id !== academicYearId) {
+        throw new ForbiddenException(
+          'Data rapor siswa tidak termasuk dalam tahun ajaran yang dipilih',
         );
       }
 
@@ -208,14 +227,14 @@ export class RaporScoresService {
    * Menghitung ulang rata_rata dan nilai_akhir secara otomatis
    * berdasarkan data baru yang di-merge dengan data lama.
    */
-  async update(id: number, dto: UpdateRaporScoreDto) {
+  async update(id: number, dto: UpdateRaporScoreDto, academicYearId: number) {
     try {
       // 1. Ambil data rapor lama beserta akreditasi siswa
       const existingRapor = await this.prisma.raporScore.findUnique({
         where: { id },
         include: {
           student: {
-            select: { akreditasi_sekolah: true },
+            select: { academic_year_id: true, akreditasi_sekolah: true },
           },
         },
       });
@@ -223,6 +242,12 @@ export class RaporScoresService {
       if (!existingRapor) {
         throw new NotFoundException(
           `Data rapor dengan ID ${id} tidak ditemukan`,
+        );
+      }
+
+      if (existingRapor.student.academic_year_id !== academicYearId) {
+        throw new ForbiddenException(
+          'Data rapor siswa tidak termasuk dalam tahun ajaran yang dipilih',
         );
       }
 
@@ -278,15 +303,26 @@ export class RaporScoresService {
   /**
    * DELETE – Menghapus data rapor berdasarkan ID.
    */
-  async remove(id: number) {
+  async remove(id: number, academicYearId: number) {
     try {
       const existingRapor = await this.prisma.raporScore.findUnique({
         where: { id },
+        include: {
+          student: {
+            select: { academic_year_id: true },
+          },
+        },
       });
 
       if (!existingRapor) {
         throw new NotFoundException(
           `Data rapor dengan ID ${id} tidak ditemukan`,
+        );
+      }
+
+      if (existingRapor.student.academic_year_id !== academicYearId) {
+        throw new ForbiddenException(
+          'Data rapor siswa tidak termasuk dalam tahun ajaran yang dipilih',
         );
       }
 
@@ -307,12 +343,14 @@ export class RaporScoresService {
    * Mengambil data siswa berdasarkan status input nilai rapor.
    * Mendukung pencarian, filter jurusan, dan pagination.
    */
-  async findStudentsByStatus(query: QueryRaporStatusDto) {
+  async findStudentsByStatus(query: QueryRaporStatusDto, academicYearId: number) {
     try {
       const { status, page = 1, limit = 10, search, jurusan } = query;
       const skip = (page - 1) * limit;
 
-      const whereClause: Prisma.studentsWhereInput = {};
+      const whereClause: Prisma.studentsWhereInput = {
+        academic_year_id: academicYearId,
+      };
 
       if (status === RaporStatus.SUDAH) {
         whereClause.raporScores = {
@@ -373,7 +411,8 @@ export class RaporScoresService {
   private handleException(error: unknown, defaultMessage: string): never {
     if (
       error instanceof NotFoundException ||
-      error instanceof ConflictException
+      error instanceof ConflictException ||
+      error instanceof ForbiddenException
     ) {
       throw error;
     }

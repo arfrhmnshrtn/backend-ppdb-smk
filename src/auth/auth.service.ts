@@ -482,11 +482,21 @@ export class AuthService {
         throw new UnauthorizedException('Username atau password salah');
       }
 
+      const sessionId = crypto.randomUUID();
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          login_session_id: sessionId,
+          academic_year_selected_session_id: null,
+        },
+      });
+
       const payload = {
         sub: user.id,
         username: user.username,
         no_hp: user.no_hp,
         role: user.role,
+        sid: sessionId,
       };
       const token = await this.jwtService.signAsync(payload);
 
@@ -498,6 +508,7 @@ export class AuthService {
           name: user.name,
           username: user.username,
           no_hp: user.no_hp,
+          requires_academic_year_selection: true,
           token,
         },
       };

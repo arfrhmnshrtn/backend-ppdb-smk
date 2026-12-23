@@ -19,6 +19,12 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { user_role } from '../../generated/prisma/client';
 import { CreateTestScheduleDto } from './dto/create-test-schedule.dto';
+import { AcademicYearGuard } from '../academic-years/guards/academic-year.guard';
+import {
+  AcademicYearAccess,
+  AcademicYearContext,
+  CurrentAcademicYear,
+} from '../academic-years/decorators/academic-year-access.decorator';
 
 /**
  * Controller untuk kartu pendaftaran PPDB dan jadwal test.
@@ -26,7 +32,7 @@ import { CreateTestScheduleDto } from './dto/create-test-schedule.dto';
  * - Endpoint /cards/test-schedules* → untuk admin (ADMIN)
  */
 @Controller('cards')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, RolesGuard, AcademicYearGuard)
 export class CardsController {
   constructor(private readonly cardsService: CardsService) {}
 
@@ -73,8 +79,12 @@ export class CardsController {
    */
   @Post('test-schedules')
   @Roles(user_role.ADMIN)
-  createTestSchedule(@Body() dto: CreateTestScheduleDto) {
-    return this.cardsService.createTestSchedule(dto);
+  @AcademicYearAccess('WRITE')
+  createTestSchedule(
+    @Body() dto: CreateTestScheduleDto,
+    @CurrentAcademicYear() academicYear: AcademicYearContext,
+  ) {
+    return this.cardsService.createTestSchedule(dto, academicYear.id);
   }
 
   /**
@@ -83,8 +93,11 @@ export class CardsController {
    */
   @Get('test-schedules')
   @Roles(user_role.ADMIN)
-  findAllTestSchedules() {
-    return this.cardsService.findAllTestSchedules();
+  @AcademicYearAccess('READ')
+  findAllTestSchedules(
+    @CurrentAcademicYear() academicYear: AcademicYearContext,
+  ) {
+    return this.cardsService.findAllTestSchedules(academicYear.id);
   }
 
   /**
@@ -93,11 +106,13 @@ export class CardsController {
    */
   @Patch('test-schedules/:id')
   @Roles(user_role.ADMIN)
+  @AcademicYearAccess('WRITE')
   updateTestSchedule(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: CreateTestScheduleDto,
+    @CurrentAcademicYear() academicYear: AcademicYearContext,
   ) {
-    return this.cardsService.updateTestSchedule(id, dto);
+    return this.cardsService.updateTestSchedule(id, dto, academicYear.id);
   }
 
   /**
@@ -106,8 +121,12 @@ export class CardsController {
    */
   @Delete('test-schedules/:id')
   @Roles(user_role.ADMIN)
-  removeTestSchedule(@Param('id', ParseIntPipe) id: number) {
-    return this.cardsService.removeTestSchedule(id);
+  @AcademicYearAccess('WRITE')
+  removeTestSchedule(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentAcademicYear() academicYear: AcademicYearContext,
+  ) {
+    return this.cardsService.removeTestSchedule(id, academicYear.id);
   }
 
   /**
@@ -116,7 +135,10 @@ export class CardsController {
    */
   @Delete('test-schedules')
   @Roles(user_role.ADMIN)
-  removeAllTestSchedules() {
-    return this.cardsService.removeAllTestSchedules();
+  @AcademicYearAccess('WRITE')
+  removeAllTestSchedules(
+    @CurrentAcademicYear() academicYear: AcademicYearContext,
+  ) {
+    return this.cardsService.removeAllTestSchedules(academicYear.id);
   }
 }

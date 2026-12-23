@@ -21,6 +21,12 @@ import { diskStorage } from 'multer';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { AuthGuard } from '../auth/auth.guard';
 import { CleanUploadedFilesInterceptor } from '../common/interceptors/file-cleanup.interceptor';
+import { AcademicYearGuard } from '../academic-years/guards/academic-year.guard';
+import {
+  AcademicYearAccess,
+  AcademicYearContext,
+  CurrentAcademicYear,
+} from '../academic-years/decorators/academic-year-access.decorator';
 
 const uploadPath = './uploads';
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -189,26 +195,35 @@ export class UploadFileController {
 
   // lihat semua berkas
   @Get('/all-berkas')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, AcademicYearGuard)
+  @AcademicYearAccess('READ')
   findAllBerkas(
     @Req() req: { user?: { sub: number } },
+    @CurrentAcademicYear() academicYear: AcademicYearContext,
     @Query('jurusan') jurusan?: string,
   ) {
     const userId = req.user?.sub as number;
-    return this.uploadFileService.findAllBerkas(userId, jurusan);
+    return this.uploadFileService.findAllBerkas(
+      userId,
+      jurusan,
+      academicYear.id,
+    );
   }
 
   // lihat berkas per id student
   @Get('/student/:studentId')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, AcademicYearGuard)
+  @AcademicYearAccess('READ')
   findBerkasByStudentId(
-    @Req() req: any,
+    @Req() req: { user?: { sub: number } },
     @Param('studentId') studentId: string,
+    @CurrentAcademicYear() academicYear?: AcademicYearContext,
   ) {
-    const userId = req.user?.sub;
+    const userId = req.user?.sub as number;
     return this.uploadFileService.findBerkasByStudentId(
       userId,
       parseInt(studentId, 10),
+      academicYear?.id,
     );
   }
 }

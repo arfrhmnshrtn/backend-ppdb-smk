@@ -13,6 +13,7 @@ import { RankingsModule } from './rankings/rankings.module.js';
 import { AnnouncementsModule } from './announcements/announcements.module';
 import { AiChatModule } from './ai-chat/ai-chat.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { AcademicYearsModule } from './academic-years/academic-years.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
     AnnouncementsModule,
     AiChatModule,
     DashboardModule,
+    AcademicYearsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

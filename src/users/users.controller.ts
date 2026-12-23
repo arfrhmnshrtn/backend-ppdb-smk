@@ -23,6 +23,12 @@ import {
   VerifyPhoneChangeOtpDto,
 } from './dto/update-admin-profile.dto';
 import { OtpRateLimitGuard } from '../auth/guards/otp-rate-limit.guard';
+import { AcademicYearGuard } from '../academic-years/guards/academic-year.guard';
+import {
+  AcademicYearAccess,
+  AcademicYearContext,
+  CurrentAcademicYear,
+} from '../academic-years/decorators/academic-year-access.decorator';
 
 interface AuthenticatedRequest extends Request {
   user: {
@@ -36,8 +42,14 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Get()
-  findByJurusan(@Query('jurusan') jurusan?: string) {
-    return this.usersService.findByJurusan(jurusan);
+  @UseGuards(AuthGuard, RolesGuard, AcademicYearGuard)
+  @Roles(user_role.ADMIN)
+  @AcademicYearAccess('READ')
+  findByJurusan(
+    @CurrentAcademicYear() academicYear: AcademicYearContext,
+    @Query('jurusan') jurusan?: string,
+  ) {
+    return this.usersService.findByJurusan(jurusan, academicYear.id);
   }
 
   @Get('registration-status')

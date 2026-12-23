@@ -6,6 +6,7 @@ import { NilaiScoresService } from './nilai-scores.service';
 import { NilaiScoresExcelService } from './nilai-scores-excel.service';
 import { ROLES_KEY } from '../common/decorators/roles.decorator';
 import { user_role } from '../../generated/prisma/client';
+import { AcademicYearsService } from '../academic-years/academic-years.service';
 
 describe('NilaiScoresController', () => {
   let controller: NilaiScoresController;
@@ -41,6 +42,10 @@ describe('NilaiScoresController', () => {
         {
           provide: JwtService,
           useValue: { verifyAsync: jest.fn() },
+        },
+        {
+          provide: AcademicYearsService,
+          useValue: { buildAcademicYearContext: jest.fn() },
         },
         Reflector,
       ],

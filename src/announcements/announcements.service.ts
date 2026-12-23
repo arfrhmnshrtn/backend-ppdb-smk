@@ -45,12 +45,15 @@ export class AnnouncementsService {
   /**
    * Mengambil daftar pilihan jurusan dari DB beserta jumlah kuota dan jumlah pendaftar masing-masing jurusan.
    */
-  async getMajorQuotas() {
+  async getMajorQuotas(academicYearId: number) {
     try {
       const [dbQuotas, studentCounts] = await Promise.all([
-        this.prisma.major_quotas.findMany(),
+        this.prisma.major_quotas.findMany({
+          where: { academic_year_id: academicYearId },
+        }),
         this.prisma.students.groupBy({
           by: ['jurusan'],
+          where: { academic_year_id: academicYearId },
           _count: { id: true },
         }),
       ]);
@@ -89,11 +92,17 @@ export class AnnouncementsService {
   /**
    * Menyimpan atau memperbarui kuota untuk jurusan yang dipilih dari dropdown.
    */
-  async setMajorQuota(dto: SetMajorQuotaDto) {
+  async setMajorQuota(dto: SetMajorQuotaDto, academicYearId: number) {
     try {
       const saved = await this.prisma.major_quotas.upsert({
-        where: { jurusan: dto.jurusan },
+        where: {
+          academic_year_id_jurusan: {
+            academic_year_id: academicYearId,
+            jurusan: dto.jurusan,
+          },
+        },
         create: {
+          academic_year_id: academicYearId,
           jurusan: dto.jurusan,
           quota: dto.quota,
         },
@@ -121,8 +130,12 @@ export class AnnouncementsService {
     }
   }
 
-  private async getEffectiveQuotasMap(): Promise<Record<Jurusan, number>> {
-    const dbQuotas = await this.prisma.major_quotas.findMany();
+  private async getEffectiveQuotasMap(
+    academicYearId: number,
+  ): Promise<Record<Jurusan, number>> {
+    const dbQuotas = await this.prisma.major_quotas.findMany({
+      where: { academic_year_id: academicYearId },
+    });
     const effective: Record<Jurusan, number> = { ...this.defaultQuotas };
     for (const item of dbQuotas) {
       effective[item.jurusan] = item.quota;
@@ -130,19 +143,24 @@ export class AnnouncementsService {
     return effective;
   }
 
-  async generateAnnouncements() {
+  async generateAnnouncements(academicYearId: number) {
     try {
-      // 1. Fetch all student rankings (already computed via 2-stage selection)
+      // 1. Fetch all student rankings for the selected academic year
       const [rankings, quotasMap, scheduleSetting] = await Promise.all([
-        this.prisma.student_ranking.findMany(),
-        this.getEffectiveQuotasMap(),
-        this.prisma.announcement_schedules.findUnique({ where: { id: 1 } }),
+        this.prisma.student_ranking.findMany({
+          where: { academic_year_id: academicYearId },
+        }),
+        this.getEffectiveQuotasMap(academicYearId),
+        this.prisma.announcement_schedules.findUnique({
+          where: { academic_year_id: academicYearId },
+        }),
       ]);
 
       const scheduledPublishAt = scheduleSetting?.published_at ?? null;
 
       const newAnnouncements: Array<{
         id_student: number;
+        academic_year_id: number;
         status: StudentAnnouncementStatus;
         jurusan_diterima: Jurusan | null;
         jalur_penerimaan: JalurPenerimaan | null;
@@ -171,6 +189,7 @@ export class AnnouncementsService {
 
         newAnnouncements.push({
           id_student: rank.id_student,
+          academic_year_id: academicYearId,
           status,
           jurusan_diterima:
             status === StudentAnnouncementStatus.PASSED
@@ -185,9 +204,11 @@ export class AnnouncementsService {
         });
       }
 
-      // 3. Delete old announcements and create new ones in a transaction
+      // 3. Delete old announcements for this academic year only and create new ones
       await this.prisma.$transaction(async (tx) => {
-        await tx.student_announcements.deleteMany({});
+        await tx.student_announcements.deleteMany({
+          where: { academic_year_id: academicYearId },
+        });
 
         if (newAnnouncements.length > 0) {
           await tx.student_announcements.createMany({
@@ -210,17 +231,18 @@ export class AnnouncementsService {
     }
   }
 
-  async schedulePublish(dto: ScheduleAnnouncementDto) {
+  async schedulePublish(dto: ScheduleAnnouncementDto, academicYearId: number) {
     try {
       const publishDate = new Date(dto.published_at);
 
       const [, updateResult] = await this.prisma.$transaction([
         this.prisma.announcement_schedules.upsert({
-          where: { id: 1 },
-          create: { id: 1, published_at: publishDate },
+          where: { academic_year_id: academicYearId },
+          create: { academic_year_id: academicYearId, published_at: publishDate },
           update: { published_at: publishDate },
         }),
         this.prisma.student_announcements.updateMany({
+          where: { academic_year_id: academicYearId },
           data: {
             published_at: publishDate,
           },
@@ -241,15 +263,18 @@ export class AnnouncementsService {
     }
   }
 
-  async getSchedulePublish() {
+  async getSchedulePublish(academicYearId: number) {
     try {
       const [scheduleSetting, announcement] = await Promise.all([
-        this.prisma.announcement_schedules.findUnique({ where: { id: 1 } }),
+        this.prisma.announcement_schedules.findUnique({
+          where: { academic_year_id: academicYearId },
+        }),
         this.prisma.student_announcements.findFirst({
           select: {
             published_at: true,
           },
           where: {
+            academic_year_id: academicYearId,
             published_at: {
               not: null,
             },
@@ -284,13 +309,14 @@ export class AnnouncementsService {
     }
   }
 
-  async deleteSchedulePublish() {
+  async deleteSchedulePublish(academicYearId: number) {
     try {
       const [, updateResult] = await this.prisma.$transaction([
         this.prisma.announcement_schedules.deleteMany({
-          where: { id: 1 },
+          where: { academic_year_id: academicYearId },
         }),
         this.prisma.student_announcements.updateMany({
+          where: { academic_year_id: academicYearId },
           data: {
             published_at: null,
           },
