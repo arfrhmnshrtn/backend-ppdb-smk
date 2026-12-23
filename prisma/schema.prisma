@@ -196,8 +196,6 @@ model RaporScore {
   semester_4 Float
   semester_5 Float
 
-  prestasi Int @default(0)
-
   rata_rata   Float @default(0)
   nilai_akhir Float @default(0)
 

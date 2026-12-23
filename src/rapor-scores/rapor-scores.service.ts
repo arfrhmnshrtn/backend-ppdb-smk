@@ -37,8 +37,8 @@ export class RaporScoresService {
   }
 
   /**
-   * Menghitung rata_rata dan nilai_akhir berdasarkan data semester,
-   * prestasi, dan akreditasi sekolah siswa.
+   * Menghitung rata_rata dan nilai_akhir berdasarkan data semester 1–5.
+   * nilai_akhir menggunakan rata_rata secara langsung tanpa persentase akreditasi.
    */
   private calculateScores(
     semester1: number,
@@ -46,24 +46,14 @@ export class RaporScoresService {
     semester3: number,
     semester4: number,
     semester5: number,
-    prestasi: number,
-    akreditasiSekolah: string,
   ): { rata_rata: number; nilai_akhir: number } {
-    // 1. Hitung rata-rata semester 1–5
     const rataRata =
       (semester1 + semester2 + semester3 + semester4 + semester5) / 5;
+    const rounded = Math.round(rataRata * 100) / 100;
 
-    // 2. Tambahkan prestasi ke rata-rata
-    const nilaiTotal = rataRata + prestasi;
-
-    // 3. Kalikan dengan persentase akreditasi
-    const persentase = this.getAkreditasiPercentage(akreditasiSekolah);
-    const nilaiAkhir = nilaiTotal * persentase;
-
-    // Bulatkan ke 2 desimal untuk konsistensi data
     return {
-      rata_rata: Math.round(rataRata * 100) / 100,
-      nilai_akhir: Math.round(nilaiAkhir * 100) / 100,
+      rata_rata: rounded,
+      nilai_akhir: rounded,
     };
   }
 
@@ -111,8 +101,6 @@ export class RaporScoresService {
         dto.semester_3,
         dto.semester_4,
         dto.semester_5,
-        dto.prestasi,
-        student.akreditasi_sekolah,
       );
 
       // 4. Simpan ke database
@@ -124,7 +112,6 @@ export class RaporScoresService {
           semester_3: dto.semester_3,
           semester_4: dto.semester_4,
           semester_5: dto.semester_5,
-          prestasi: dto.prestasi,
           rata_rata,
           nilai_akhir,
         },
@@ -257,7 +244,6 @@ export class RaporScoresService {
       const semester3 = dto.semester_3 ?? existingRapor.semester_3;
       const semester4 = dto.semester_4 ?? existingRapor.semester_4;
       const semester5 = dto.semester_5 ?? existingRapor.semester_5;
-      const prestasi = dto.prestasi ?? existingRapor.prestasi;
 
       // 3. Hitung ulang nilai
       const { rata_rata, nilai_akhir } = this.calculateScores(
@@ -266,8 +252,6 @@ export class RaporScoresService {
         semester3,
         semester4,
         semester5,
-        prestasi,
-        existingRapor.student.akreditasi_sekolah,
       );
 
       // 4. Update database
@@ -279,7 +263,6 @@ export class RaporScoresService {
           semester_3: semester3,
           semester_4: semester4,
           semester_5: semester5,
-          prestasi,
           rata_rata,
           nilai_akhir,
         },

@@ -28,9 +28,4 @@ export class CreateRaporScoreDto {
   @Min(0)
   @Max(100)
   semester_5!: number;
-
-  @IsInt()
-  @Min(0)
-  @Max(10)
-  prestasi!: number;
 }
